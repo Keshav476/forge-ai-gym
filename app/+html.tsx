@@ -13,6 +13,13 @@ export default function Root({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+        <meta name="theme-color" content="#0A0A0B" />
+        <style
+          dangerouslySetInnerHTML={{
+            __html:
+              "html,body{background-color:#0A0A0B;color:#F2EFE9;overscroll-behavior:none}body{overflow:hidden}",
+          }}
+        />
         <ScrollViewStyleReset />
         {headNodes}
       </head>

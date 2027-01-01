@@ -1,0 +1,168 @@
+import type { FoodItem } from "@shared/domain";
+
+/**
+ * Compact food table: macros per 100 g (or 100 ml for drinks) plus a realistic serving.
+ * Values are rounded reference figures from standard nutrition tables, adequate for tracking.
+ */
+type Row = [string, string, number, number, number, number, number, string];
+
+const rows: Row[] = [
+  ["Chicken breast, cooked", "Protein", 165, 31, 0, 3.6, 150, "1 breast"],
+  ["Chicken thigh, cooked", "Protein", 209, 26, 0, 10.9, 120, "1 thigh"],
+  ["Ground beef 90/10, cooked", "Protein", 217, 26, 0, 11.8, 120, "1 patty"],
+  ["Beef steak, cooked", "Protein", 271, 25, 0, 19, 150, "1 steak"],
+  ["Pork chop, cooked", "Protein", 231, 26, 0, 14, 120, "1 chop"],
+  ["Turkey breast, cooked", "Protein", 135, 30, 0, 1, 150, "1 fillet"],
+  ["Salmon, cooked", "Protein", 208, 20, 0, 13, 150, "1 fillet"],
+  ["Tuna, canned in water", "Protein", 116, 26, 0, 1, 100, "1 can"],
+  ["Shrimp, cooked", "Protein", 99, 24, 0.2, 0.3, 100, "1 portion"],
+  ["Sardines, canned", "Protein", 208, 25, 0, 11, 90, "1 tin"],
+  ["Whole egg", "Protein", 143, 13, 0.7, 9.5, 50, "1 large egg"],
+  ["Egg white", "Protein", 52, 11, 0.7, 0.2, 33, "1 white"],
+  ["Paneer", "Protein", 296, 18, 3.4, 23, 100, "100 g"],
+  ["Tofu, firm", "Protein", 144, 17, 2.8, 8.7, 100, "100 g"],
+  ["Tempeh", "Protein", 192, 20, 7.6, 11, 100, "100 g"],
+  ["Soya chunks, cooked", "Protein", 105, 11, 8, 0.5, 150, "1 bowl"],
+  ["Whey protein powder", "Protein", 400, 80, 8, 6, 30, "1 scoop"],
+  ["Greek yogurt, plain 2%", "Dairy", 73, 10, 3.9, 1.9, 170, "1 cup"],
+  ["Curd (dahi)", "Dairy", 61, 3.5, 4.7, 3.3, 150, "1 bowl"],
+  ["Cottage cheese", "Dairy", 98, 11, 3.4, 4.3, 150, "1 cup"],
+  ["Milk, whole", "Dairy", 61, 3.2, 4.8, 3.3, 240, "1 glass"],
+  ["Milk, skim", "Dairy", 34, 3.4, 5, 0.1, 240, "1 glass"],
+  ["Soya milk", "Dairy", 33, 2.8, 1.7, 1.8, 240, "1 glass"],
+  ["Almond milk", "Dairy", 17, 0.6, 0.6, 1.1, 240, "1 glass"],
+  ["Cheese, cheddar", "Dairy", 403, 25, 1.3, 33, 30, "1 slice"],
+  ["Mozzarella", "Dairy", 280, 28, 3.1, 17, 30, "30 g"],
+  ["Lentils, cooked (dal)", "Legumes", 116, 9, 20, 0.4, 200, "1 bowl"],
+  ["Chickpeas, cooked (chole)", "Legumes", 164, 8.9, 27, 2.6, 150, "1 bowl"],
+  ["Kidney beans, cooked (rajma)", "Legumes", 127, 8.7, 22.8, 0.5, 150, "1 bowl"],
+  ["Black beans, cooked", "Legumes", 132, 8.9, 23.7, 0.5, 150, "1 bowl"],
+  ["Hummus", "Legumes", 166, 7.9, 14, 9.6, 50, "2 tbsp"],
+  ["Rice, white cooked", "Carbs", 130, 2.7, 28, 0.3, 180, "1 cup"],
+  ["Rice, brown cooked", "Carbs", 123, 2.7, 25.6, 1, 180, "1 cup"],
+  ["Roti (chapati)", "Carbs", 297, 9, 46, 7.5, 40, "1 roti"],
+  ["Naan", "Carbs", 310, 8.7, 50, 7.4, 90, "1 naan"],
+  ["Bread, whole wheat", "Carbs", 247, 13, 41, 3.4, 30, "1 slice"],
+  ["Bread, white", "Carbs", 265, 9, 49, 3.2, 30, "1 slice"],
+  ["Oats, dry", "Carbs", 389, 16.9, 66, 6.9, 40, "1 serving"],
+  ["Muesli", "Carbs", 360, 10, 66, 6, 50, "1 serving"],
+  ["Granola", "Carbs", 471, 10, 64, 20, 50, "1 serving"],
+  ["Cornflakes", "Carbs", 357, 7, 84, 0.4, 30, "1 bowl"],
+  ["Pasta, cooked", "Carbs", 158, 5.8, 31, 0.9, 200, "1 bowl"],
+  ["Quinoa, cooked", "Carbs", 120, 4.4, 21, 1.9, 150, "1 cup"],
+  ["Potato, boiled", "Carbs", 87, 1.9, 20, 0.1, 200, "1 medium"],
+  ["Sweet potato, baked", "Carbs", 90, 2, 21, 0.2, 200, "1 medium"],
+  ["Idli", "Indian", 160, 4, 32, 1.5, 100, "2 idli"],
+  ["Dosa", "Indian", 168, 4.5, 28, 4, 120, "1 dosa"],
+  ["Masala dosa", "Indian", 200, 4, 32, 6, 150, "1 dosa"],
+  ["Poha", "Indian", 130, 2.6, 26, 2.5, 180, "1 bowl"],
+  ["Upma", "Indian", 145, 3.5, 24, 3.5, 180, "1 bowl"],
+  ["Khichdi", "Indian", 120, 4.5, 20, 2.5, 300, "1 bowl"],
+  ["Curd rice", "Indian", 130, 4, 22, 3, 250, "1 bowl"],
+  ["Chicken biryani", "Indian", 190, 8, 23, 7, 250, "1 plate"],
+  ["Chicken curry", "Indian", 180, 12, 6, 12, 250, "1 bowl"],
+  ["Paneer butter masala", "Indian", 240, 10, 8, 19, 250, "1 bowl"],
+  ["Dal makhani", "Indian", 150, 6, 15, 7, 200, "1 bowl"],
+  ["Rajma curry", "Indian", 130, 6.5, 20, 3, 250, "1 bowl"],
+  ["Chana masala", "Indian", 150, 7, 22, 4, 250, "1 bowl"],
+  ["Chicken tikka", "Indian", 190, 25, 3, 9, 150, "6 pieces"],
+  ["Paneer tikka", "Indian", 270, 18, 6, 19, 150, "6 pieces"],
+  ["Egg bhurji", "Indian", 170, 12, 3, 12, 150, "1 plate"],
+  ["Fish curry", "Indian", 150, 15, 5, 8, 250, "1 bowl"],
+  ["Mutton curry", "Indian", 250, 18, 4, 18, 250, "1 bowl"],
+  ["Vegetable curry", "Indian", 120, 3, 10, 8, 250, "1 bowl"],
+  ["Samosa", "Snacks", 308, 4.5, 32, 18, 60, "1 piece"],
+  ["Vada", "Snacks", 300, 7, 35, 14, 60, "1 piece"],
+  ["Sprouts salad", "Indian", 100, 8, 15, 0.7, 150, "1 bowl"],
+  ["Buttermilk", "Dairy", 40, 3.3, 4.8, 0.9, 250, "1 glass"],
+  ["Banana", "Fruit", 89, 1.1, 22.8, 0.3, 120, "1 medium"],
+  ["Apple", "Fruit", 52, 0.3, 13.8, 0.2, 180, "1 medium"],
+  ["Orange", "Fruit", 47, 0.9, 11.8, 0.1, 150, "1 medium"],
+  ["Mango", "Fruit", 60, 0.8, 15, 0.4, 200, "1 cup"],
+  ["Blueberries", "Fruit", 57, 0.7, 14.5, 0.3, 100, "1 cup"],
+  ["Strawberries", "Fruit", 32, 0.7, 7.7, 0.3, 150, "1 cup"],
+  ["Grapes", "Fruit", 69, 0.7, 18, 0.2, 150, "1 cup"],
+  ["Avocado", "Fats", 160, 2, 8.5, 14.7, 100, "half"],
+  ["Almonds", "Fats", 579, 21, 22, 50, 28, "1 oz"],
+  ["Walnuts", "Fats", 654, 15, 14, 65, 28, "1 oz"],
+  ["Cashews", "Fats", 553, 18, 30, 44, 28, "1 oz"],
+  ["Peanut butter", "Fats", 588, 25, 20, 50, 32, "2 tbsp"],
+  ["Chia seeds", "Fats", 486, 17, 42, 31, 15, "1 tbsp"],
+  ["Flax seeds", "Fats", 534, 18, 29, 42, 15, "1 tbsp"],
+  ["Olive oil", "Fats", 884, 0, 0, 100, 15, "1 tbsp"],
+  ["Butter", "Fats", 717, 0.9, 0.1, 81, 10, "1 tsp"],
+  ["Ghee", "Fats", 900, 0, 0, 100, 10, "1 tsp"],
+  ["Coconut oil", "Fats", 862, 0, 0, 100, 15, "1 tbsp"],
+  ["Mayonnaise", "Condiments", 680, 1, 0.6, 75, 15, "1 tbsp"],
+  ["Ketchup", "Condiments", 112, 1.2, 26, 0.1, 15, "1 tbsp"],
+  ["Soy sauce", "Condiments", 53, 8, 4.9, 0.1, 15, "1 tbsp"],
+  ["Honey", "Condiments", 304, 0.3, 82, 0, 21, "1 tbsp"],
+  ["Sugar", "Condiments", 387, 0, 100, 0, 5, "1 tsp"],
+  ["Guacamole", "Condiments", 160, 2, 8.5, 15, 50, "2 tbsp"],
+  ["Broccoli", "Vegetables", 34, 2.8, 6.6, 0.4, 150, "1 cup"],
+  ["Spinach", "Vegetables", 23, 2.9, 3.6, 0.4, 100, "1 cup"],
+  ["Carrot", "Vegetables", 41, 0.9, 9.6, 0.2, 100, "1 cup"],
+  ["Tomato", "Vegetables", 18, 0.9, 3.9, 0.2, 150, "1 medium"],
+  ["Cucumber", "Vegetables", 15, 0.7, 3.6, 0.1, 150, "1 cup"],
+  ["Bell pepper", "Vegetables", 26, 1, 6, 0.3, 100, "1 pepper"],
+  ["Onion", "Vegetables", 40, 1.1, 9.3, 0.1, 100, "1 onion"],
+  ["Mushrooms", "Vegetables", 22, 3.1, 3.3, 0.3, 100, "1 cup"],
+  ["Cauliflower", "Vegetables", 25, 1.9, 5, 0.3, 150, "1 cup"],
+  ["Zucchini", "Vegetables", 17, 1.2, 3.1, 0.3, 150, "1 cup"],
+  ["Green beans", "Vegetables", 31, 1.8, 7, 0.1, 100, "1 cup"],
+  ["Lettuce", "Vegetables", 15, 1.4, 2.9, 0.2, 80, "1 bowl"],
+  ["Protein bar", "Snacks", 350, 30, 35, 10, 60, "1 bar"],
+  ["Dark chocolate 70%", "Snacks", 598, 7.8, 45.9, 42.6, 25, "2 squares"],
+  ["Ice cream", "Snacks", 207, 3.5, 24, 11, 100, "1 scoop"],
+  ["Gulab jamun", "Snacks", 330, 4, 50, 13, 40, "1 piece"],
+  ["Pizza, cheese", "Meals", 266, 11, 33, 10, 120, "1 slice"],
+  ["Beef burger", "Meals", 295, 17, 24, 15, 200, "1 burger"],
+  ["French fries", "Meals", 312, 3.4, 41, 15, 100, "1 portion"],
+  ["Sushi roll", "Meals", 150, 5, 28, 1.5, 200, "6 pieces"],
+  ["Chicken shawarma", "Meals", 220, 18, 12, 11, 250, "1 wrap"],
+  ["Chicken salad", "Meals", 130, 12, 5, 7, 300, "1 bowl"],
+  ["Rice and dal bowl", "Meals", 140, 6, 24, 2.5, 350, "1 bowl"],
+  ["Oatmeal with milk", "Meals", 110, 4.5, 17, 2.5, 300, "1 bowl"],
+  ["Scrambled eggs (2)", "Meals", 149, 10, 1.6, 11, 100, "2 eggs"],
+  ["Protein shake with milk", "Drinks", 120, 10, 8, 4, 350, "1 shaker"],
+  ["Banana shake", "Drinks", 110, 4, 20, 2, 300, "1 glass"],
+  ["Coffee, black", "Drinks", 2, 0.1, 0, 0, 240, "1 cup"],
+  ["Tea with milk", "Drinks", 40, 1.5, 5, 1.5, 240, "1 cup"],
+  ["Orange juice", "Drinks", 45, 0.7, 10.4, 0.2, 250, "1 glass"],
+  ["Coconut water", "Drinks", 19, 0.7, 3.7, 0.2, 250, "1 glass"],
+  ["Coca-Cola", "Drinks", 42, 0, 10.6, 0, 330, "1 can"],
+  ["Beer", "Drinks", 43, 0.5, 3.6, 0, 330, "1 bottle"],
+  ["Red wine", "Drinks", 85, 0.1, 2.6, 0, 150, "1 glass"],
+  ["Soda water", "Drinks", 0, 0, 0, 0, 330, "1 can"],
+];
+
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+export const FOODS: FoodItem[] = rows.map(([name, category, kcal, protein, carbs, fat, servingGrams, servingLabel]) => ({
+  id: `food-${slug(name)}`,
+  name,
+  category,
+  kcal,
+  protein,
+  carbs,
+  fat,
+  servingGrams,
+  servingLabel,
+}));
+
+export const FOOD_INDEX: Record<string, FoodItem> = Object.fromEntries(FOODS.map((f) => [f.id, f]));
+
+export const FOOD_CATEGORIES = ["All", ...Array.from(new Set(FOODS.map((f) => f.category)))];
+
+export const searchFoods = (query: string, category = "All"): FoodItem[] => {
+  const q = query.trim().toLowerCase();
+  return FOODS.filter((food) => {
+    if (category !== "All" && food.category !== category) return false;
+    if (!q) return true;
+    return food.name.toLowerCase().includes(q) || food.category.toLowerCase().includes(q);
+  });
+};
