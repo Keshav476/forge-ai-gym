@@ -1,6 +1,9 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
-import Body from "react-native-body-highlighter";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import Svg, { G, Path } from "react-native-svg";
+import { bodyBack } from "react-native-body-highlighter/dist/assets/bodyBack";
+import { bodyFront } from "react-native-body-highlighter/dist/assets/bodyFront";
+import type { BodyPart } from "react-native-body-highlighter";
 
 import type { MuscleKey } from "@shared/domain";
 
@@ -39,6 +42,18 @@ const slugFatigue = (
   return { value, muscles };
 };
 
+const fillFor = (slug: string | undefined, fatigue: Record<MuscleKey, MuscleFatigue>) => {
+  if (!slug || !SLUGS.includes(slug as BodySlug)) return "#26262B";
+  const { value } = slugFatigue(slug as BodySlug, fatigue);
+  return value < 3 ? "#232327" : fatigueColor(value);
+};
+
+const pathsFor = (part: BodyPart) => [
+  ...(part.path?.common ?? []),
+  ...(part.path?.left ?? []),
+  ...(part.path?.right ?? []),
+];
+
 export function BodyMap({
   fatigue,
   side,
@@ -52,35 +67,43 @@ export function BodyMap({
   scale?: number;
   height?: number;
 }) {
-  const data = useMemo(
-    () =>
-      SLUGS.map((slug) => {
-        const { value } = slugFatigue(slug, fatigue);
-        return {
-          slug: slug as never,
-          color: value < 3 ? "#232327" : fatigueColor(value),
-          intensity: 1,
-        };
-      }),
-    [fatigue],
-  );
+  const parts = useMemo(() => (side === "front" ? bodyFront : bodyBack), [side]);
 
   return (
     <View style={[styles.wrap, height ? { height } : null]}>
-      <Body
-        data={data}
-        side={side}
-        gender="male"
-        scale={scale}
-        border="none"
-        defaultFill="#26262B"
-        defaultStroke="#2A2A30"
-        onBodyPartPress={(part) => {
-          if (!onSelect || !part.slug) return;
-          const { muscles } = slugFatigue(part.slug as BodySlug, fatigue);
-          onSelect(muscles, part.slug as BodySlug);
-        }}
-      />
+      <Svg
+        viewBox={side === "front" ? "0 0 724 1448" : "724 0 724 1448"}
+        width={200 * scale}
+        height={400 * scale}
+      >
+        {parts.map((part) => {
+          const slug = part.slug as BodySlug | undefined;
+          const fill = fillFor(slug, fatigue);
+          const canPress = Platform.OS !== "web" && Boolean(onSelect) && Boolean(slug);
+          return (
+            <G key={part.slug ?? "part"}>
+              {pathsFor(part).map((d, index) => (
+                <Path
+                  key={`${part.slug ?? "part"}-${index}`}
+                  d={d}
+                  fill={fill}
+                  stroke="#2A2A30"
+                  strokeWidth={0.6}
+                  onPress={
+                    canPress
+                      ? () => {
+                          if (!slug || !onSelect) return;
+                          const { muscles } = slugFatigue(slug, fatigue);
+                          onSelect(muscles, slug);
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </G>
+          );
+        })}
+      </Svg>
     </View>
   );
 }

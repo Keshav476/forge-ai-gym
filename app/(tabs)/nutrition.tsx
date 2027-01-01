@@ -1,4 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -12,14 +13,15 @@ import { Sheet, Stepper } from "@/components/ui/sheet";
 import { ProgressRing } from "@/components/ui/ring";
 import { Screen, SectionHeader } from "@/components/ui/screen";
 import { palette, radius } from "@/lib/design/tokens";
-import { FOODS, searchFoods } from "@/lib/data/foods";
+import { searchFoods } from "@/lib/data/foods";
 import { dateKeyOffset, macroPct, mealForNow, mealLabels, scaleMacros, todayKey } from "@/lib/domain/nutrition";
+import { parseMealText } from "@/lib/domain/meal-text";
 import { useAppStore } from "@/lib/store/useAppStore";
 import { useDayEntries, useDayTotals, useTargets } from "@/lib/store/selectors";
-import { trpc } from "@/lib/trpc";
 import { formatShortDate } from "@/lib/utils/format";
 
 export default function NutritionScreen() {
+  const router = useRouter();
   const [offset, setOffset] = useState(0);
   const date = offset === 0 ? todayKey() : dateKeyOffset(offset);
   const entries = useDayEntries(date);
@@ -98,6 +100,24 @@ export default function NutritionScreen() {
           </AppText>
         </View>
       </Card>
+
+      <Pressable
+        onPress={() => router.push({ pathname: "/scan", params: { meal: mealForNow(), date } })}
+        style={({ pressed }) => [styles.scanBanner, pressed && { opacity: 0.8 }]}
+      >
+        <View style={styles.scanIcon}>
+          <MaterialCommunityIcons name="camera-outline" size={20} color={palette.ember} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <AppText variant="bodyStrong" style={{ fontSize: 13.5 }}>
+            Scan a plate
+          </AppText>
+          <AppText variant="caption" style={{ fontSize: 10.5 }}>
+            On-device estimate · photo never leaves your phone
+          </AppText>
+        </View>
+        <MaterialCommunityIcons name="chevron-right" size={18} color={palette.textMuted} />
+      </Pressable>
 
       {mealLabels.map((meal) => {
         const mealEntries = entries.filter((entry) => entry.meal === meal.key);
@@ -243,8 +263,9 @@ function AddFoodSheet({
   const [aiText, setAiText] = useState("");
   const [aiItems, setAiItems] = useState<AiMealItem[]>([]);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const [custom, setCustom] = useState({ name: "", kcal: "", protein: "", carbs: "", fat: "" });
-  const parseMeal = trpc.ai.parseMeal.useMutation();
+  const router = useRouter();
 
   const results = useMemo(() => searchFoods(query).slice(0, 24), [query]);
   const macros = selected ? scaleMacros(selected, grams) : null;
@@ -261,18 +282,21 @@ function AddFoodSheet({
   const runAi = async () => {
     if (aiText.trim().length < 3) return;
     setAiError(null);
+    setAiBusy(true);
     try {
-      const result = await parseMeal.mutateAsync({
-        text: aiText,
-        vocabulary: FOODS.slice(0, 90).map((food) => food.name),
-      });
-      if (result.ok && Array.isArray(result.items)) {
-        setAiItems(result.items as AiMealItem[]);
+      const result = parseMealText(aiText);
+      if (result.items.length > 0) {
+        setAiItems(result.items);
+        if (result.unmatched.length > 0) {
+          setAiError(`Could not match: ${result.unmatched.slice(0, 3).join(", ")}.`);
+        }
       } else {
-        setAiError("AI parser unavailable. Try the food search instead.");
+        setAiError("No foods matched. Try simpler names, or use the food search.");
       }
     } catch {
-      setAiError("Could not reach the parser. Add the meal manually.");
+      setAiError("Could not read that description. Add the meal manually.");
+    } finally {
+      setAiBusy(false);
     }
   };
 
@@ -323,10 +347,20 @@ function AddFoodSheet({
         </View>
       ) : (
         <>
+          <Button
+            label="Scan a plate instead"
+            variant="secondary"
+            icon={<MaterialCommunityIcons name="camera-outline" size={16} color={palette.text} />}
+            onPress={() => {
+              reset();
+              onClose();
+              router.push({ pathname: "/scan", params: { meal: meal ?? "snack", date } });
+            }}
+          />
           <SegmentedControl
             options={[
               { value: "search" as const, label: "Search" },
-              { value: "ai" as const, label: "AI text" },
+              { value: "ai" as const, label: "Describe" },
               { value: "custom" as const, label: "Custom" },
             ]}
             value={mode}
@@ -372,7 +406,10 @@ function AddFoodSheet({
                 onChangeText={setAiText}
                 placeholder="2 eggs, 2 rotis, dal and a glass of milk"
               />
-              <Button label={parseMeal.isPending ? "Parsing…" : "Parse with AI"} onPress={runAi} loading={parseMeal.isPending} />
+              <Button label={aiBusy ? "Matching…" : "Estimate from text"} onPress={runAi} loading={aiBusy} />
+              <AppText variant="caption" style={{ fontSize: 10 }}>
+                Matched on the phone against the bundled food table. No cloud call.
+              </AppText>
               {aiError ? (
                 <AppText variant="caption" color={palette.amber}>
                   {aiError}
@@ -418,7 +455,7 @@ function AddFoodSheet({
                     }}
                   />
                 </Card>
-              ) : parseMeal.isPending ? (
+              ) : aiBusy ? (
                 <View style={{ alignItems: "center", paddingVertical: 12 }}>
                   <ActivityIndicator color={palette.ember} />
                 </View>
@@ -474,6 +511,24 @@ function AddFoodSheet({
 const styles = StyleSheet.create({
   navBtn: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: palette.hairline },
   addBtn: { width: 30, height: 30, alignItems: "center", justifyContent: "center", borderRadius: 999, borderWidth: 1, borderColor: "rgba(255,90,31,0.4)", backgroundColor: "rgba(255,90,31,0.08)" },
+  scanBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: "rgba(255,90,31,0.28)",
+    backgroundColor: "rgba(255,90,31,0.06)",
+  },
+  scanIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,90,31,0.12)",
+  },
   emptyMeal: { borderWidth: 1, borderStyle: "dashed", borderColor: palette.hairline, borderRadius: radius.md, padding: 12 },
   foodRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingVertical: 10 },
   track: { height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.07)", overflow: "hidden" },

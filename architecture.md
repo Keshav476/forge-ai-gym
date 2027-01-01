@@ -2,10 +2,10 @@
 
 ## Product
 
-Forge is an Android-only training operating system: AI-built plans, an 800+ movement library,
-Liftoff-style strength ranks, a per-muscle fatigue body map, macro tracking and rehab protocols.
-It is local-first. Training, nutrition, fatigue, rank history and rehab state are stored on the
-device; the backend exists only to hold the LLM credential for two AI features.
+Forge is an Android-only training operating system: on-device plan building, an 800+ movement
+library, Liftoff-style strength ranks, a per-muscle fatigue body map, macro tracking, a photo
+food scanner and rehab protocols. It is local-first. Training, nutrition, fatigue, rank history,
+photos and rehab state stay on the device; no cloud AI or subscription is involved.
 
 ## Stack
 
@@ -16,10 +16,10 @@ device; the backend exists only to hold the LLM credential for two AI features.
 | Styling | NativeWind tokens + StyleSheet for primitives; dark-only palette |
 | State | Zustand with AsyncStorage persistence, one store per domain slice |
 | Charts | Hand-rolled react-native-svg (rings, bars, sparklines) |
-| Anatomy | `react-native-body-highlighter` 3.2 (MIT) on react-native-svg |
+| Anatomy | `react-native-body-highlighter` 3.2 (MIT) path data, rendered by a local react-native-svg component |
 | Data | Bundled exercise library (free-exercise-db, Unlicense), food table, rehab protocols |
-| Backend | Express + tRPC (`server/routers.ts`), `invokeLLM` from `server/_core/llm.ts` |
-| AI model | `gpt-6-luna` (JSON-schema structured output, low cost), server-side fallback chain |
+| On-device vision | Google ML Kit Image Labeling (`@react-native-ml-kit/image-labeling`) |
+| Backend | Express + tRPC (`server/routers.ts`), auth and system health only |
 
 ## Directory map
 
@@ -37,13 +37,15 @@ app/                      routes
   plan/[id].tsx           Plan detail
   rehab/index.tsx         Protocol library
   rehab/[id].tsx          Protocol detail + check-ins
+  scan.tsx                On-device meal photo scanner
   progress.tsx            Analytics
   profile.tsx             Settings
 components/               design-system primitives + domain widgets
-lib/domain/               pure engines: rank, fatigue, nutrition, plan, analytics
+lib/domain/               pure engines: rank, fatigue, nutrition, plan, meal parser, analytics
+lib/vision/               ML Kit labeler + label→food estimator
 lib/store/                zustand slices + persistence
 lib/data/                 bundled datasets + generators
-server/routers.ts         ai.generatePlan, ai.parseMeal, ai.adjustPlan
+server/routers.ts         system health + auth only; no AI routes
 tests/                    vitest unit tests for domain engines
 ```
 
@@ -57,8 +59,11 @@ tests/                    vitest unit tests for domain engines
    set time, muscle involvement, RPE, per-muscle half-life), so history edits stay consistent.
 5. Rank derives from best sets per rankable lift using bodyweight, age and sex curves; it is
    never stored as mutable state, only snapshots for the history chart.
-6. AI endpoints receive compact JSON context and return validated JSON; any failure falls back to
-   the deterministic engines so the app never dead-ends.
+6. The plan engine runs locally from profile + library filters; plan adjustments are applied by
+   local rules (injuries, session length, equipment, training days) and rebuilt on the phone.
+7. Meal descriptions are parsed locally against the bundled food table. Photos are resized on
+   device, labeled by ML Kit, and the labels are matched to local foods; the result is an editable
+   estimate, never an upload.
 
 ## Design
 
@@ -113,16 +118,19 @@ sitting inside a hex plate; the negative space forms an anvil silhouette. Works 
 
 **Signature Brand Color.** Ember `#FF5A1F`.
 
-## AI endpoints
+## On-device intelligence
 
-`ai.generatePlan` takes profile, goal, days/week, equipment, injuries, recent fatigue and the
-candidate exercise catalog (id, name, pattern, muscles, equipment, level). It returns a plan whose
-exercise IDs are validated against the catalog; unknown IDs are dropped, empty days are repaired
-from the deterministic engine, and any transport failure returns `fallback: true` with the
-deterministic plan. `ai.parseMeal` takes free text plus a small food vocabulary and returns items
-with quantity, unit and macros, clamped to sane ranges. `ai.adjustPlan` applies a natural-language
-instruction to an existing plan, returning only changed days. All three use JSON schema, a 20s
-timeout and a model fallback chain.
+There are no AI endpoints and no LLM credential in the project. Plan generation calls
+`buildPlan` directly; plan adjustment calls `adjustPlan`, which understands injury areas, session
+length, equipment constraints and training-day changes before rebuilding. Meal descriptions call
+`parseMealText`, a quantity/unit/alias parser over the bundled food table.
+
+The scanner uses `expo-image-picker` (camera or gallery), resizes the image to 1024px JPEG with
+`expo-image-manipulator`, and calls `labelFoodImage`. On Android that is ML Kit Image Labeling
+(confidence ≥ 0.5, max 12 labels); the web fallback reports that on-device labeling is
+unavailable. `estimateFromLabels` maps specific labels to foods, ignores generic tableware/meal
+labels, and uses a standard mixed plate when nothing specific is found. The estimate is scaled by
+small/regular/large (0.7/1/1.35) and remains editable before logging. The photo is never uploaded.
 
 ## Constraints and risks
 
@@ -131,4 +139,6 @@ timeout and a model fallback chain.
 - Rehab content is educational and carries a medical disclaimer; red flags route to a clinician.
 - Exercise images load from a CDN (jsDelivr mirror of free-exercise-db) with a drawn muscle-glyph
   fallback, so the library still reads offline.
-- Managed database is not used by the app; no user data leaves the device except AI prompt text.
+- ML Kit requires an Android development/production build; Expo Go cannot load the native module.
+  The scanner degrades to description/manual estimate on web and unsupported platforms.
+- Managed database is not used by the app; no user data or photos leave the device.

@@ -127,6 +127,7 @@ export default function RootLayout() {
             >
               <Stack.Screen name="(tabs)" />
               <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
+              <Stack.Screen name="scan" options={{ animation: "slide_from_bottom" }} />
               <Stack.Screen name="oauth/callback" />
             </Stack>
           </View>

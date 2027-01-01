@@ -13,7 +13,7 @@ import { useActivePlan, useAppStore } from "@/lib/store/useAppStore";
 import { formatRelative } from "@/lib/utils/format";
 
 const QUICK_ACTIONS = [
-  { label: "AI plan", icon: "creation", href: "/plan/generate" as const, hint: "New block" },
+  { label: "Build", icon: "creation", href: "/plan/generate" as const, hint: "New block" },
   { label: "Library", icon: "bookshelf", href: "/library" as const, hint: `${EXERCISES.length} movements` },
   { label: "Rehab", icon: "bandage", href: "/rehab" as const, hint: "Protocols" },
   { label: "Progress", icon: "chart-line", href: "/progress" as const, hint: "Analytics" },
@@ -69,7 +69,7 @@ export default function TrainScreen() {
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
               <View style={{ flex: 1, gap: 4 }}>
                 <AppText variant="label" color={palette.ember}>
-                  {plan.source === "ai" ? "AI generated" : "Engine built"} · {plan.weeks} weeks
+                  On-device coach · {plan.weeks} weeks
                 </AppText>
                 <AppText variant="h2">{plan.name}</AppText>
                 <AppText variant="caption">

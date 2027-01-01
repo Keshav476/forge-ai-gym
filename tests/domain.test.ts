@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Profile, SessionLog } from "@shared/domain";
 
 import { EXERCISES, EXERCISE_INDEX } from "@/lib/data/exercises";
+import { adjustPlanLocally, profileFromInstruction } from "@/lib/domain/adjust";
 import { buildPlan, isExerciseAllowed } from "@/lib/domain/plan";
 import { computeFatigue, computeReadiness } from "@/lib/domain/fatigue";
 import { computeTargets, sumEntries } from "@/lib/domain/nutrition";
@@ -194,5 +195,35 @@ describe("plan engine", () => {
         expect(exercise.pattern).not.toBe("vertical_push");
       }
     }
+  });
+});
+
+describe("on-device plan adjustment", () => {
+  it("turns a plain-language instruction into engine constraints without mutating the profile", () => {
+    const original = profile();
+    const tuned = profileFromInstruction(
+      original,
+      "my left knee is sore, keep sessions under 45 minutes, swap barbell for dumbbell and add a day",
+    );
+    expect(tuned.injuries).toContain("knee");
+    expect(tuned.sessionMinutes).toBe(45);
+    expect(tuned.equipment).not.toContain("barbell");
+    expect(tuned.equipment).toContain("dumbbell");
+    expect(tuned.daysPerWeek).toBe(5);
+    expect(original.injuries).toEqual([]);
+    expect(original.equipment).toContain("barbell");
+    expect(original.daysPerWeek).toBe(4);
+  });
+
+  it("rebuilds the block while preserving its identity", () => {
+    const original = buildPlan(profile(), EXERCISES, { weeks: 6, name: "Test block" });
+    const adjusted = adjustPlanLocally(original, profile(), "make sessions shorter and avoid shoulder work");
+    expect(adjusted.id).toBe(original.id);
+    expect(adjusted.createdAt).toBe(original.createdAt);
+    expect(adjusted.weeks).toBe(original.weeks);
+    expect(adjusted.days).toHaveLength(original.days.length);
+    expect(adjusted.rationale).toContain("Adjusted on the phone");
+    expect(adjusted.source).toBe("engine");
+    expect(adjusted.days.every((day) => day.exercises.length >= 3)).toBe(true);
   });
 });

@@ -3,8 +3,6 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 
-import type { AiPlanResponse, Plan } from "@shared/domain";
-
 import { BackHeader } from "@/components/app-header";
 import { AppText } from "@/components/ui/text";
 import { Badge, Button, Card, Divider } from "@/components/ui/primitives";
@@ -13,9 +11,9 @@ import { Sheet } from "@/components/ui/sheet";
 import { Screen, SectionHeader } from "@/components/ui/screen";
 import { palette } from "@/lib/design/tokens";
 import { EXERCISES, getExercise } from "@/lib/data/exercises";
-import { buildPlan, promptCatalog, validateAiPlan } from "@/lib/domain/plan";
+import { adjustPlanLocally } from "@/lib/domain/adjust";
+import { buildPlan } from "@/lib/domain/plan";
 import { useAppStore } from "@/lib/store/useAppStore";
-import { trpc } from "@/lib/trpc";
 import { formatShortDate } from "@/lib/utils/format";
 
 export default function PlanDetailScreen() {
@@ -30,7 +28,6 @@ export default function PlanDetailScreen() {
   const deletePlan = useAppStore((state) => state.deletePlan);
   const startSession = useAppStore((state) => state.startSession);
   const activeSession = useAppStore((state) => state.activeSession);
-  const adjust = trpc.ai.adjustPlan.useMutation();
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [instruction, setInstruction] = useState("");
@@ -66,55 +63,23 @@ export default function PlanDetailScreen() {
     router.push("/session/active");
   };
 
-  const onAdjust = async () => {
+  const onAdjust = () => {
     if (instruction.trim().length < 4) return;
     setWorking(true);
     setNotice(null);
-    try {
-      const result = await adjust.mutateAsync({
-        instruction: instruction.trim(),
-        profile,
-        plan: {
-          name: plan.name,
-          days: plan.days.map((day) => ({
-            label: day.label,
-            focus: day.focus,
-            rationale: day.rationale,
-            exercises: day.exercises.map((exercise) => ({
-              exerciseId: exercise.exerciseId,
-              sets: exercise.sets,
-              reps: exercise.reps,
-              rpe: exercise.rpe,
-              restSec: exercise.restSec,
-              note: exercise.note,
-            })),
-          })),
-        },
-        catalog: promptCatalog(profile, EXERCISES),
-      });
-      if (result.ok && result.plan) {
-        const next = validateAiPlan({ ...(result.plan as AiPlanResponse), name: plan.name }, profile, EXERCISES, plan.weeks);
-        const merged: Plan = {
-          ...next,
-          id: plan.id,
-          createdAt: plan.createdAt,
-          active: plan.active,
-          startedAt: plan.startedAt,
-          name: plan.name,
-          source: "ai",
-        };
-        savePlan(merged);
-        setNotice("The coach rewrote the block. Review the updated days.");
+    setTimeout(() => {
+      try {
+        const next = adjustPlanLocally(plan, profile, instruction.trim());
+        savePlan(next);
+        setNotice("Rebuilt on the phone. Review the updated days.");
         setSheetOpen(false);
         setInstruction("");
-      } else {
-        setNotice("The AI coach is unavailable right now. Your plan is untouched.");
+      } catch {
+        setNotice("Could not rebuild the block. Your plan is untouched.");
+      } finally {
+        setWorking(false);
       }
-    } catch {
-      setNotice("Could not reach the planner. Your plan is untouched.");
-    } finally {
-      setWorking(false);
-    }
+    }, 500);
   };
 
   const onDelete = () => {
@@ -137,7 +102,7 @@ export default function PlanDetailScreen() {
 
       <View style={{ gap: 6 }}>
         <AppText variant="label" color={palette.ember}>
-          {plan.source === "ai" ? "AI generated" : "Engine built"} · {plan.weeks} weeks
+          On-device coach · {plan.weeks} weeks
         </AppText>
         <AppText variant="h1">{plan.name}</AppText>
         <AppText variant="caption">
@@ -172,7 +137,7 @@ export default function PlanDetailScreen() {
           onPress={() => activatePlan(plan.id)}
           style={{ flex: 1 }}
         />
-        <Button label="Adjust with AI" variant="secondary" onPress={() => setSheetOpen(true)} style={{ flex: 1 }} />
+        <Button label="Adjust the block" variant="secondary" onPress={() => setSheetOpen(true)} style={{ flex: 1 }} />
       </View>
 
       <SectionHeader title="Days" eyebrow={`${plan.days.length} in rotation`} />
@@ -241,7 +206,7 @@ export default function PlanDetailScreen() {
           </AppText>
         </View>
         <AppText variant="caption">
-          The engine can rebuild this block around your current equipment, injuries and fatigue without the AI.
+          Rebuild this block around your current equipment, injuries and fatigue. Runs on the phone.
         </AppText>
         <Button
           label="Rebuild with engine"
@@ -257,11 +222,11 @@ export default function PlanDetailScreen() {
       <Sheet
         visible={sheetOpen}
         onClose={() => setSheetOpen(false)}
-        title="Adjust with AI"
-        subtitle="Tell the coach what to change. Unchanged days stay as they are."
+        title="Adjust the block"
+        subtitle="Tell the on-device coach what to change. It rebuilds the block around the constraints it can honor."
         footer={
           <Button
-            label={working ? "Rewriting block" : "Apply changes"}
+            label={working ? "Rebuilding" : "Apply changes"}
             onPress={onAdjust}
             loading={working}
             disabled={instruction.trim().length < 4 || working}
@@ -272,12 +237,12 @@ export default function PlanDetailScreen() {
           label="Instruction"
           value={instruction}
           onChangeText={setInstruction}
-          placeholder="Swap barbell bench for dumbbells, add a pull day, drop volume 20%"
+          placeholder="Swap barbell lifts for dumbbells, add a training day, keep sessions under 45 minutes"
           multiline
           maxLength={300}
         />
         <View style={{ gap: 6 }}>
-          {["Swap barbell lifts for dumbbells", "Add a dedicated arm day", "Reduce weekly volume by 20%"].map((preset) => (
+          {["Swap barbell lifts for dumbbells", "Add a training day", "Keep sessions under 45 minutes"].map((preset) => (
             <AppText
               key={preset}
               variant="caption"
@@ -289,7 +254,7 @@ export default function PlanDetailScreen() {
           ))}
         </View>
         <AppText variant="caption" style={{ fontSize: 10.5 }}>
-          The model can only use exercises from the library that fit your equipment and injuries. Output is validated before it replaces anything.
+          The rebuild can respond to painful areas, session length, equipment and training days. It uses the same validated library and replaces nothing until you tap apply.
         </AppText>
       </Sheet>
     </Screen>

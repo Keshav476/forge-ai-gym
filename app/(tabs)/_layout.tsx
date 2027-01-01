@@ -56,7 +56,9 @@ const styles = StyleSheet.create({
     left: 14,
     right: 14,
     bottom: Platform.OS === "web" ? 14 : 16,
-    height: 66,
+    // React Navigation renders both icon states in normal flow on web; give the
+    // label enough room there. Android uses the native tab bar layout.
+    height: Platform.OS === "web" ? 90 : 66,
     paddingTop: 8,
     paddingBottom: 8,
     borderRadius: 22,
@@ -73,8 +75,9 @@ const styles = StyleSheet.create({
   item: { paddingVertical: 2 },
   label: {
     fontFamily: fonts.mono,
-    fontSize: 9,
-    letterSpacing: 0.8,
+    fontSize: 10,
+    lineHeight: 14,
+    letterSpacing: 0.5,
     textTransform: "uppercase",
   },
 });

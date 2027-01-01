@@ -1,8 +1,11 @@
 # Forge — Requirements
 
 Android-only AI gym app. Local-first: all training, nutrition, fatigue and rehab data lives on
-the device (AsyncStorage), so the app is fully usable offline. The project backend is used only
-for AI calls that need a server-held credential (plan generation, natural-language meal parsing).
+the device (AsyncStorage), so the app is fully usable offline. All "AI" features run on the
+phone: plan building and adjustment are deterministic local engines, meal descriptions are parsed
+by a bundled parser, and food photos are labeled with Google ML Kit on the device. There is no
+cloud AI, no subscription and no API key. The project backend only serves auth/system health
+routes and is not part of the fitness features.
 
 ## 1. Onboarding and profile
 
@@ -16,15 +19,16 @@ for AI calls that need a server-held credential (plan generation, natural-langua
 - Sex is required for rank curves; age is used for the age-adjusted strength score; bodyweight
   is used for relative-strength scoring and protein targets.
 
-## 2. AI workout plan generator
+## 2. Workout plan engine (on-device)
 
 - Generates a multi-week split from the exercise library, with per-day exercises, sets, reps,
   RPE targets, rest and a short rationale per session and per plan.
 - Inputs: goal, experience, days/week, session length, equipment, injuries, current fatigue.
-- Plan output is validated against real library exercise IDs; invalid output falls back to the
-  deterministic plan engine so the user always gets a usable plan.
-- Regenerate and adjust: regenerate whole plan, or ask for a targeted adjustment (e.g. swap a
-  movement, shorten sessions) without losing logged history.
+- Plans are built by the local engine from real library exercise IDs, so every generated plan is
+  usable without a network call.
+- Regenerate and adjust: regenerate the whole plan, or describe a targeted adjustment (e.g. swap
+  a movement, shorten sessions, work around an injury) and the local rule engine applies it
+  without losing logged history.
 - Active plan is stored locally with start date, current week and day rotation.
 
 ## 3. Exercise library
@@ -66,8 +70,15 @@ for AI calls that need a server-held credential (plan generation, natural-langua
 - Daily rings for calories, protein, carbs and fat; remaining values; per-meal log.
 - Food search over a bundled food database with per-100g and serving macros; custom food entry;
   quantity editing; delete entries.
-- Natural-language AI meal entry ("2 eggs, toast with butter, black coffee") parsed into items,
-  editable before saving; falls back to a local parser when offline.
+- Natural-language meal entry ("2 eggs, toast with butter, black coffee") parsed on the phone into
+  items, editable before saving.
+- Photo meal scanner: take or choose a plate photo, run the on-device ML Kit image labeler, map
+  food labels to the bundled food table, and show an editable estimate with grams, portion size
+  (small/regular/large), meal and macro totals. If labels are generic (e.g. "food", "cuisine"),
+  fall back to a standard mixed plate that the user can correct.
+- Scanning never uploads the photo, needs no account, no subscription and no API key. On platforms
+  without ML Kit (web preview), the scanner explains the limitation and offers a manual standard
+  plate estimate plus description parsing.
 - History: 14-day calorie/protein chart and adherence percentage.
 
 ## 8. Rehab protocols
@@ -89,7 +100,9 @@ for AI calls that need a server-held credential (plan generation, natural-langua
 
 ## 10. Platform and quality constraints
 
-- Android-first (Expo Go / APK). Portrait, one-handed, dark industrial theme.
-- No account required; no server database writes. All AI calls degrade gracefully offline.
+- Android-first (APK / development build; ML Kit requires a native build, not Expo Go). Portrait,
+  one-handed, dark industrial theme.
+- No account required; no server database writes. All intelligence features work offline; only
+  exercise demo images load from a CDN and have a local fallback.
 - Domain logic (rank, fatigue, nutrition, plan) is unit-tested.
 - Educational fitness content, not medical advice; rehab screens state this.

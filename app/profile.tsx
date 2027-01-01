@@ -231,6 +231,7 @@ export default function ProfileScreen() {
       <SectionHeader title="Shortcuts" eyebrow="Jump to" />
       <Card padded={false}>
         {[
+          { icon: "camera-outline", label: "Scan a meal", route: "/scan" },
           { icon: "chart-timeline-variant", label: "Progress and bodyweight", route: "/progress" },
           { icon: "trophy-outline", label: "Rank and lift standards", route: "/(tabs)/rank" },
           { icon: "bandage", label: "Rehab protocols", route: "/rehab" },
@@ -247,6 +248,20 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
         ))}
+      </Card>
+
+      <SectionHeader title="Intelligence" eyebrow="On this phone" />
+      <Card style={{ gap: 10 }}>
+        <Row label="Meal scanning" value="ML Kit labels + bundled food table" />
+        <Divider />
+        <Row label="Plan building" value="On-device rules engine" />
+        <Divider />
+        <Row label="Cloud calls" value="None" />
+        <AppText variant="caption" style={{ fontSize: 10.5 }}>
+          Photos and descriptions are processed on the phone. No account, API key or subscription is used for the
+          scanner or the coach.
+        </AppText>
+        <Button label="Scan a meal" variant="secondary" onPress={() => router.push("/scan")} />
       </Card>
 
       <SectionHeader title="Data" eyebrow="On this device" />
@@ -284,7 +299,7 @@ export default function ProfileScreen() {
         <Divider />
         <Row label="Rating method" value="Liftoff-style 1–1000" />
         <Divider />
-        <Row label="AI" value="Server-side, validated" />
+        <Row label="AI" value="On-device, no account" />
       </Card>
       <AppText variant="caption" style={{ fontSize: 10.5, lineHeight: 15 }}>
         Forge is a training tool, not medical advice. Rehab protocols are templates for common progressions; get persistent pain assessed by a clinician.

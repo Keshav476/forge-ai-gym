@@ -134,6 +134,21 @@ const rows: Row[] = [
   ["Beer", "Drinks", 43, 0.5, 3.6, 0, 330, "1 bottle"],
   ["Red wine", "Drinks", 85, 0.1, 2.6, 0, 150, "1 glass"],
   ["Soda water", "Drinks", 0, 0, 0, 0, 330, "1 can"],
+  ["Lassi", "Drinks", 75, 3, 10, 2.5, 250, "1 glass"],
+  ["Cappuccino", "Drinks", 55, 3, 5, 2.5, 240, "1 cup"],
+  ["Chocolate cake", "Snacks", 352, 5, 50, 17, 90, "1 slice"],
+  ["Cookie", "Snacks", 480, 5.5, 63, 23, 30, "1 cookie"],
+  ["Pancakes", "Meals", 227, 6, 28, 10, 150, "2 pancakes"],
+  ["French toast", "Meals", 229, 8, 25, 10, 150, "2 slices"],
+  ["Sandwich", "Meals", 250, 12, 30, 9, 180, "1 sandwich"],
+  ["Soup", "Meals", 60, 3, 8, 2, 300, "1 bowl"],
+  ["Noodles", "Meals", 138, 4.5, 25, 2, 250, "1 bowl"],
+  ["Fried rice", "Meals", 168, 5, 28, 4, 300, "1 plate"],
+  ["Tacos", "Meals", 226, 9, 20, 12, 120, "2 tacos"],
+  ["Dumplings", "Meals", 200, 8, 25, 7, 180, "6 pieces"],
+  ["Omelette", "Meals", 154, 11, 1, 12, 120, "2 eggs"],
+  ["Green salad", "Meals", 45, 2, 6, 1.5, 200, "1 bowl"],
+  ["Hot dog", "Meals", 290, 10, 24, 17, 120, "1 hot dog"],
 ];
 
 const slug = (name: string) =>

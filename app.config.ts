@@ -113,6 +113,13 @@ const config: ExpoConfig = {
       },
     ],
     [
+      "expo-image-picker",
+      {
+        photosPermission: "Allow $(PRODUCT_NAME) to pick a meal photo for an on-device estimate.",
+        cameraPermission: "Allow $(PRODUCT_NAME) to photograph a meal for an on-device estimate.",
+      },
+    ],
+    [
       "expo-video",
       {
         supportsBackgroundPlayback: true,
