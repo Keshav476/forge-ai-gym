@@ -147,6 +147,7 @@ const config: ExpoConfig = {
         },
       },
     ],
+    "./plugins/with-mlkit-namespace",
   ],
   experiments: {
     typedRoutes: true,

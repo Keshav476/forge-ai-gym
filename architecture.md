@@ -141,4 +141,6 @@ small/regular/large (0.7/1/1.35) and remains editable before logging. The photo 
   fallback, so the library still reads offline.
 - ML Kit requires an Android development/production build; Expo Go cannot load the native module.
   The scanner degrades to description/manual estimate on web and unsupported platforms.
+- `plugins/with-mlkit-namespace.js` adds the AGP 8 namespace that the ML Kit package's
+  `android/build.gradle` predates; it runs during prebuild on a clean install.
 - Managed database is not used by the app; no user data or photos leave the device.
