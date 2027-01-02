@@ -5,6 +5,18 @@ tracking, on-device meal scanning, workout-plan generation, an 800+ movement lib
 Liftoff-style strength ranking, a fatigue body map and rehab protocols in one dark, instrument-like
 interface.
 
+## Download the Android APK
+
+Grab the latest build from the [GitHub Releases page](https://github.com/Keshav476/forge-ai-gym/releases/latest).
+The current release is a **79 MB universal APK** for Android 7.0+ (arm64-v8a and armeabi-v7a).
+
+- It is signed with the standard Android debug key, so it is ready for sideloading but **not for
+  the Play Store**. Enable “Install unknown apps” for your browser or file manager, then open the
+  APK.
+- The JavaScript bundle and ML Kit model are embedded. The scanner works without Metro, a server,
+  a Manus subscription or an API key.
+- If Android blocks an update over an older debug-signed copy, uninstall the old copy first.
+
 ## What it does
 
 - **Today** — readiness, current rank, next session, macro rings and a daily briefing.
