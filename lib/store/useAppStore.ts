@@ -3,20 +3,25 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import type {
+  DailyLog,
   FoodLogEntry,
+  MeasurementEntry,
   Plan,
   PlanDay,
   Profile,
   RankSnapshot,
   RehabState,
+  Routine,
   SessionLog,
   SetEntry,
+  SetType,
   WeightEntry,
 } from "@shared/domain";
 
 import { computeStrength } from "@/lib/domain/rank";
 import { EXERCISE_INDEX } from "@/lib/data/exercises";
 import { buildDemoHistory } from "@/lib/store/demo";
+import { emptyDailyLog, withSupplement } from "@/lib/domain/wellness";
 
 export const uid = (prefix = "id"): string =>
   `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -26,6 +31,9 @@ interface NewSet {
   reps: number;
   rpe: number | null;
   bodyweight?: boolean;
+  type?: SetType;
+  rir?: number | null;
+  note?: string;
 }
 
 interface AppState {
@@ -38,12 +46,19 @@ interface AppState {
   foods: FoodLogEntry[];
   rankHistory: RankSnapshot[];
   weightLog: WeightEntry[];
+  dailyLogs: DailyLog[];
+  routines: Routine[];
+  measurements: MeasurementEntry[];
   rehab: RehabState | null;
   onboardingComplete: boolean;
 
   setProfile: (profile: Profile) => void;
   patchProfile: (patch: Partial<Profile>) => void;
   logWeight: (kg: number) => void;
+  patchDailyLog: (date: string, patch: Partial<Omit<DailyLog, "date">>) => void;
+  addWater: (date: string, ml: number) => void;
+  toggleSupplement: (date: string, id: string) => void;
+  logMeasurements: (input: Omit<MeasurementEntry, "id" | "at">) => void;
 
   startSession: (input: {
     planId?: string | null;
@@ -58,12 +73,18 @@ interface AppState {
   logSet: (exerciseId: string, set: NewSet) => void;
   updateSet: (exerciseId: string, setId: string, patch: Partial<SetEntry>) => void;
   deleteSet: (exerciseId: string, setId: string) => void;
+  setSessionNotes: (notes: string) => void;
+  setEntryNote: (exerciseId: string, note: string) => void;
+  toggleSuperset: (exerciseId: string) => void;
   finishSession: () => SessionLog | null;
   discardSession: () => void;
 
   savePlan: (plan: Plan) => void;
   activatePlan: (planId: string) => void;
   deletePlan: (planId: string) => void;
+  saveRoutine: (input: { name: string; focus: string; exerciseIds: string[] }) => void;
+  deleteRoutine: (id: string) => void;
+  startRoutine: (id: string) => void;
 
   addFood: (entry: Omit<FoodLogEntry, "id" | "createdAt">) => void;
   removeFood: (id: string) => void;
@@ -88,6 +109,18 @@ const snapshot = (state: AppState): RankSnapshot[] => {
   return [...state.rankHistory, { at: Date.now(), score: summary.score }].slice(-120);
 };
 
+const upsertDailyLog = (
+  logs: DailyLog[],
+  date: string,
+  patch: Partial<Omit<DailyLog, "date">>,
+): DailyLog[] => {
+  const current = logs.find((log) => log.date === date) ?? emptyDailyLog(date);
+  return [
+    ...logs.filter((log) => log.date !== date),
+    { ...current, ...patch, date },
+  ].slice(-400);
+};
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
@@ -100,6 +133,9 @@ export const useAppStore = create<AppState>()(
       foods: [],
       rankHistory: [],
       weightLog: [],
+      dailyLogs: [],
+      routines: [],
+      measurements: [],
       rehab: null,
       onboardingComplete: false,
 
@@ -128,6 +164,33 @@ export const useAppStore = create<AppState>()(
             profile: { ...state.profile, weightKg: entry.kg, updatedAt: Date.now() },
           };
         }),
+
+      patchDailyLog: (date, patch) =>
+        set((state) => ({ dailyLogs: upsertDailyLog(state.dailyLogs, date, patch) })),
+
+      addWater: (date, ml) =>
+        set((state) => {
+          const current = state.dailyLogs.find((log) => log.date === date) ?? emptyDailyLog(date);
+          const waterMl = Math.min(10000, Math.max(0, current.waterMl + ml));
+          return { dailyLogs: upsertDailyLog(state.dailyLogs, date, { waterMl }) };
+        }),
+
+      toggleSupplement: (date, id) =>
+        set((state) => {
+          const current = state.dailyLogs.find((log) => log.date === date) ?? emptyDailyLog(date);
+          const next = withSupplement(current, id, !current.supplements.includes(id));
+          return { dailyLogs: upsertDailyLog(state.dailyLogs, date, next) };
+        }),
+
+      logMeasurements: (input) => {
+        const entry: MeasurementEntry = {
+          ...input,
+          id: uid("measure"),
+          at: Date.now(),
+        };
+        set((state) => ({ measurements: [...state.measurements, entry].slice(-120) }));
+        if (input.weightKg && input.weightKg > 0) get().logWeight(input.weightKg);
+      },
 
       startSession: ({ planId = null, dayId = null, title, focus, exercises, rehab = false }) =>
         set({
@@ -179,6 +242,9 @@ export const useAppStore = create<AppState>()(
             rpe: newSet.rpe ?? null,
             at: Date.now(),
             bodyweight: newSet.bodyweight ?? false,
+            type: newSet.type ?? "working",
+            rir: newSet.rir ?? (newSet.rpe == null ? null : Math.max(0, 10 - newSet.rpe)),
+            note: newSet.note,
           };
           const exists = state.activeSession.entries.some((item) => item.exerciseId === exerciseId);
           const entries = exists
@@ -222,6 +288,61 @@ export const useAppStore = create<AppState>()(
           };
         }),
 
+      setSessionNotes: (notes) =>
+        set((state) =>
+          state.activeSession
+            ? { activeSession: { ...state.activeSession, notes: notes.slice(0, 800) } }
+            : {},
+        ),
+
+      setEntryNote: (exerciseId, note) =>
+        set((state) =>
+          state.activeSession
+            ? {
+                activeSession: {
+                  ...state.activeSession,
+                  entries: state.activeSession.entries.map((entry) =>
+                    entry.exerciseId === exerciseId
+                      ? { ...entry, note: note.slice(0, 300) }
+                      : entry,
+                  ),
+                },
+              }
+            : {},
+        ),
+
+      toggleSuperset: (exerciseId) =>
+        set((state) => {
+          if (!state.activeSession) return {};
+          const entries = state.activeSession.entries;
+          const index = entries.findIndex((entry) => entry.exerciseId === exerciseId);
+          if (index < 0) return {};
+          const entry = entries[index];
+          if (entry.supersetId) {
+            return {
+              activeSession: {
+                ...state.activeSession,
+                entries: entries.map((item) =>
+                  item.supersetId === entry.supersetId ? { ...item, supersetId: null } : item,
+                ),
+              },
+            };
+          }
+          const next = entries[index + 1];
+          if (!next) return {};
+          const group = uid("ss");
+          return {
+            activeSession: {
+              ...state.activeSession,
+              entries: entries.map((item, itemIndex) =>
+                itemIndex === index || itemIndex === index + 1
+                  ? { ...item, supersetId: group }
+                  : item,
+              ),
+            },
+          };
+        }),
+
       finishSession: () => {
         const state = get();
         if (!state.activeSession) return null;
@@ -258,6 +379,33 @@ export const useAppStore = create<AppState>()(
           plans: state.plans.filter((plan) => plan.id !== planId),
           activePlanId: state.activePlanId === planId ? null : state.activePlanId,
         })),
+
+      saveRoutine: ({ name, focus, exerciseIds }) =>
+        set((state) => {
+          const unique = Array.from(new Set(exerciseIds)).filter(Boolean);
+          if (unique.length === 0) return {};
+          const routine: Routine = {
+            id: uid("routine"),
+            name: name.trim().slice(0, 40) || "My routine",
+            focus: focus.slice(0, 60),
+            exerciseIds: unique,
+            createdAt: Date.now(),
+          };
+          return { routines: [routine, ...state.routines].slice(0, 40) };
+        }),
+
+      deleteRoutine: (id) =>
+        set((state) => ({ routines: state.routines.filter((routine) => routine.id !== id) })),
+
+      startRoutine: (id) => {
+        const routine = get().routines.find((item) => item.id === id);
+        if (!routine) return;
+        get().startSession({
+          title: routine.name,
+          focus: routine.focus || "Saved routine",
+          exercises: routine.exerciseIds.map((exerciseId) => ({ exerciseId })),
+        });
+      },
 
       addFood: (entry) =>
         set((state) => ({
@@ -320,6 +468,29 @@ export const useAppStore = create<AppState>()(
             at: Date.now() - (6 - index) * 7 * 24 * 60 * 60 * 1000,
             kg: Math.round((state.profile!.weightKg - 2.6 + index * 0.42) * 10) / 10,
           })),
+          dailyLogs: Array.from({ length: 7 }).map((_, index) => {
+            const date = new Date();
+            date.setDate(date.getDate() - (6 - index));
+            const key = `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, "0")}-${`${date.getDate()}`.padStart(2, "0")}`;
+            return {
+              date: key,
+              waterMl: 2000 + index * 250,
+              caffeineMg: 80 + (index % 3) * 60,
+              creatineG: 5,
+              supplements: ["creatine", "omega3"],
+              sleepHours: 7 + (index % 3) * 0.4,
+              steps: 6200 + index * 700,
+            };
+          }),
+          measurements: Array.from({ length: 4 }).map((_, index) => ({
+            id: uid("measure"),
+            at: Date.now() - (3 - index) * 7 * 24 * 60 * 60 * 1000,
+            weightKg: Math.round((state.profile!.weightKg - 1.2 + index * 0.4) * 10) / 10,
+            waistCm: Math.round((84 - index * 0.6) * 10) / 10,
+            chestCm: Math.round((102 + index * 0.3) * 10) / 10,
+            armCm: Math.round((36 + index * 0.15) * 10) / 10,
+            thighCm: Math.round((58 + index * 0.2) * 10) / 10,
+          })),
           rehab: state.rehab,
         });
       },
@@ -334,6 +505,9 @@ export const useAppStore = create<AppState>()(
           foods: [],
           rankHistory: [],
           weightLog: [],
+          dailyLogs: [],
+          routines: [],
+          measurements: [],
           rehab: null,
           onboardingComplete: false,
         }),
@@ -341,7 +515,16 @@ export const useAppStore = create<AppState>()(
     {
       name: "forge-store-v1",
       storage: createJSONStorage(() => AsyncStorage),
-      version: 1,
+      version: 2,
+      migrate: (persisted) => {
+        const state = persisted as Partial<AppState>;
+        return {
+          ...state,
+          dailyLogs: state.dailyLogs ?? [],
+          routines: state.routines ?? [],
+          measurements: state.measurements ?? [],
+        } as AppState;
+      },
       onRehydrateStorage: () => (state) => {
         state?.setHydrated(true);
       },
@@ -354,6 +537,9 @@ export const useAppStore = create<AppState>()(
         foods: state.foods,
         rankHistory: state.rankHistory,
         weightLog: state.weightLog,
+        dailyLogs: state.dailyLogs,
+        routines: state.routines,
+        measurements: state.measurements,
         rehab: state.rehab,
         onboardingComplete: state.onboardingComplete,
       }),

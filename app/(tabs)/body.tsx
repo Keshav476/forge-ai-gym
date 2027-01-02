@@ -7,6 +7,7 @@ import type { MuscleKey } from "@shared/domain";
 
 import { AppHeader } from "@/components/app-header";
 import { BodyMap, FatigueLegend, SideToggle } from "@/components/body-map";
+import { MeasurementsCard } from "@/components/measurements-card";
 import { AppText } from "@/components/ui/text";
 import { Button, Card, Divider } from "@/components/ui/primitives";
 import { ProgressRing } from "@/components/ui/ring";
@@ -124,6 +125,9 @@ export default function BodyScreen() {
           </View>
         ))}
       </Card>
+
+      <SectionHeader title="Measurements" eyebrow="Body trend" />
+      <MeasurementsCard />
 
       <SectionHeader title="Rehab" eyebrow={activeProtocol ? "Active protocol" : "Protocols"} action="Open" onAction={() => router.push("/rehab")} />
       <Card style={{ gap: 10 }}>

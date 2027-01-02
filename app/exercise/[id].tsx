@@ -6,13 +6,14 @@ import { StyleSheet, View } from "react-native";
 import { BackHeader } from "@/components/app-header";
 import { AppText } from "@/components/ui/text";
 import { Badge, Button, Card, Divider } from "@/components/ui/primitives";
+import { Sparkline } from "@/components/ui/charts";
 import { Screen, SectionHeader } from "@/components/ui/screen";
 import { palette, tierColors } from "@/lib/design/tokens";
 import { alternativesFor, getExercise } from "@/lib/data/exercises";
 import { estimate1RM, LIFT_STANDARDS, buildLiftRank } from "@/lib/domain/rank";
 import { useAppStore } from "@/lib/store/useAppStore";
-import { useStrength } from "@/lib/store/selectors";
-import { formatWeight } from "@/lib/utils/format";
+import { useExerciseHistory, useStrength } from "@/lib/store/selectors";
+import { formatShortDate, formatWeight } from "@/lib/utils/format";
 
 export default function ExerciseDetailScreen() {
   const router = useRouter();
@@ -24,6 +25,7 @@ export default function ExerciseDetailScreen() {
   const addExercise = useAppStore((state) => state.addExercise);
   const startSession = useAppStore((state) => state.startSession);
   const strength = useStrength();
+  const exerciseHistory = useExerciseHistory(exercise?.id ?? "");
 
   if (!exercise) {
     return (
@@ -36,6 +38,16 @@ export default function ExerciseDetailScreen() {
 
   const alternatives = alternativesFor(exercise, 4);
   const liftRank = strength.lifts.find((lift) => lift.exerciseId === exercise.id);
+  const historyPoints = exerciseHistory
+    .map((item) => {
+      const working = item.sets.filter((set) => set.type !== "warmup");
+      const values = working.map((set) => {
+        const base = set.bodyweight ? (profile?.weightKg ?? 0) : 0;
+        return estimate1RM(base + set.weightKg, set.reps);
+      });
+      return values.length ? Math.max(...values) : 0;
+    })
+    .filter((value) => value > 0);
 
   const personalBest = (() => {
     let best = 0;
@@ -138,6 +150,48 @@ export default function ExerciseDetailScreen() {
             </AppText>
           ) : null}
         </Card>
+      ) : null}
+
+      {exerciseHistory.length > 0 ? (
+        <>
+          <SectionHeader title="Your history" eyebrow={`${exerciseHistory.length} sessions`} />
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+              <AppText variant="label">Best e1RM trend</AppText>
+              <AppText variant="metricSmall" style={{ fontSize: 15 }}>
+                {historyPoints.length ? formatWeight(historyPoints[historyPoints.length - 1], profile?.unitSystem ?? "metric") : "—"}
+              </AppText>
+            </View>
+            <Sparkline
+              values={historyPoints.slice(-10)}
+              width={300}
+              height={62}
+              color={palette.mint}
+              fill="rgba(111,227,193,0.14)"
+              emptyLabel="Two sessions create a trend"
+            />
+            {exerciseHistory
+              .slice(-3)
+              .reverse()
+              .map((item) => {
+                const working = item.sets.filter((set) => set.type !== "warmup");
+                const top = working.reduce<typeof working[number] | null>(
+                  (best, set) => (!best || estimate1RM(set.weightKg, set.reps) > estimate1RM(best.weightKg, best.reps) ? set : best),
+                  null,
+                );
+                return (
+                  <View key={item.session.id} style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                    <AppText variant="caption" style={{ flex: 1 }} numberOfLines={1}>
+                      {formatShortDate(new Date(item.session.finishedAt ?? item.session.startedAt))}
+                    </AppText>
+                    <AppText variant="caption" color={palette.textDim}>
+                      {top ? `${formatWeight(top.weightKg, profile?.unitSystem ?? "metric")} × ${top.reps}` : "—"}
+                    </AppText>
+                  </View>
+                );
+              })}
+          </Card>
+        </>
       ) : null}
 
       <SectionHeader title="How to perform it" eyebrow={`${exercise.steps.length} steps`} />

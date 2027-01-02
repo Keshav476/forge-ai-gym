@@ -61,7 +61,7 @@ export const computeFatigue = (
       const exercise = exerciseIndex[entry.exerciseId];
       if (!exercise) continue;
       for (const set of entry.sets) {
-        if (set.reps <= 0 || set.at > now) continue;
+        if (set.reps <= 0 || set.at > now || set.type === "warmup") continue;
         const ageHours = Math.max(0, (now - set.at) / 3600000);
         const effort = rpeFactor(set.rpe, set.reps);
         for (const muscle of exercise.primary) {
@@ -115,7 +115,9 @@ export const computeReadiness = (
   for (const session of sessions) {
     if (session.rehab || session.startedAt < weekAgo) continue;
     for (const entry of session.entries) {
-      hardSets += entry.sets.filter((s) => s.reps > 0 && (s.rpe ?? 8) >= 7).length;
+      hardSets += entry.sets.filter(
+        (s) => s.reps > 0 && s.type !== "warmup" && (s.rpe ?? 8) >= 7,
+      ).length;
     }
   }
   const systemic = Math.min(100, (hardSets / 75) * 100);

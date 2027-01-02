@@ -104,6 +104,43 @@ export interface WeightEntry {
   kg: number;
 }
 
+export type SetType = "warmup" | "working" | "failure" | "drop";
+
+/**
+ * A daily wellness diary. Kept separate from food entries so a missed day still has a
+ * well-defined water/caffeine/supplement state.
+ */
+export interface DailyLog {
+  date: string;
+  waterMl: number;
+  caffeineMg: number;
+  creatineG: number;
+  supplements: string[];
+  sleepHours: number | null;
+  steps: number | null;
+}
+
+/** A reusable workout template saved from a session. */
+export interface Routine {
+  id: string;
+  name: string;
+  focus: string;
+  exerciseIds: string[];
+  createdAt: number;
+}
+
+/** Optional tape measurements, all in centimetres. */
+export interface MeasurementEntry {
+  id: string;
+  at: number;
+  weightKg?: number;
+  waistCm?: number;
+  chestCm?: number;
+  armCm?: number;
+  thighCm?: number;
+  hipsCm?: number;
+}
+
 export interface Profile {
   name: string;
   sex: Sex;
@@ -130,11 +167,19 @@ export interface SetEntry {
   at: number;
   /** true when the logged weight is added load on top of bodyweight */
   bodyweight: boolean;
+  /** Missing on older logs; treated as a working set. */
+  type?: SetType;
+  /** Optional reps-in-reserve; derived from RPE when absent. */
+  rir?: number | null;
+  note?: string;
 }
 
 export interface SessionEntry {
   exerciseId: string;
   sets: SetEntry[];
+  note?: string;
+  /** Shared by two or more entries when the user pairs a superset. */
+  supersetId?: string | null;
 }
 
 export interface SessionLog {

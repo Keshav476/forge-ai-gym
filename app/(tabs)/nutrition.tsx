@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "reac
 import type { AiMealItem, FoodItem, FoodLogEntry, MealSlot } from "@shared/domain";
 
 import { AppHeader } from "@/components/app-header";
+import { WellnessCard } from "@/components/wellness-card";
 import { AppText } from "@/components/ui/text";
 import { Button, Card, Chip, Divider } from "@/components/ui/primitives";
 import { Field, SegmentedControl } from "@/components/ui/form";
@@ -118,6 +119,12 @@ export default function NutritionScreen() {
         </View>
         <MaterialCommunityIcons name="chevron-right" size={18} color={palette.textMuted} />
       </Pressable>
+
+      <SectionHeader
+        title="Daily protocol"
+        eyebrow={`${dateLabel} · hydration & supplements`}
+      />
+      <WellnessCard date={date} />
 
       {mealLabels.map((meal) => {
         const mealEntries = entries.filter((entry) => entry.meal === meal.key);

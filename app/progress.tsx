@@ -1,8 +1,10 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { BackHeader } from "@/components/app-header";
+import { MeasurementsCard } from "@/components/measurements-card";
 import { AppText } from "@/components/ui/text";
 import { Button, Card, Chip, Divider } from "@/components/ui/primitives";
 import { BarChart, Sparkline } from "@/components/ui/charts";
@@ -137,6 +139,9 @@ export default function ProgressScreen() {
         </View>
       </Card>
 
+      <SectionHeader title="Measurements" eyebrow="Waist, chest, arm, thigh" />
+      <MeasurementsCard compact />
+
       <Card style={{ gap: 10 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           <AppText variant="label">Weekly volume</AppText>
@@ -192,7 +197,7 @@ export default function ProgressScreen() {
         ) : null}
       </Card>
 
-      <SectionHeader title="Recent sessions" eyebrow={`${sessions.length} total`} action="History" onAction={() => router.push("/(tabs)/train")} />
+      <SectionHeader title="Recent sessions" eyebrow={`${sessions.length} total`} action="View all" onAction={() => router.push("/history")} />
       <Card padded={false}>
         {[...sessions]
           .sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt))
@@ -200,7 +205,10 @@ export default function ProgressScreen() {
           .map((session, index) => (
             <View key={session.id}>
               {index > 0 ? <Divider /> : null}
-              <View style={styles.row}>
+              <Pressable
+                onPress={() => router.push(`/history/${session.id}`)}
+                style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
+              >
                 <View style={{ flex: 1, gap: 1 }}>
                   <AppText variant="bodyStrong" style={{ fontSize: 12.5 }} numberOfLines={1}>
                     {session.title}
@@ -212,7 +220,8 @@ export default function ProgressScreen() {
                 <AppText variant="label" color={palette.textMuted}>
                   {session.rehab ? "REHAB" : "LIFT"}
                 </AppText>
-              </View>
+                <MaterialCommunityIcons name="chevron-right" size={16} color={palette.textMuted} />
+              </Pressable>
             </View>
           ))}
         {sessions.length === 0 ? (

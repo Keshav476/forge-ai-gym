@@ -24,6 +24,7 @@ export const palette = {
   amber: "#FFB020",
   red: "#FF4D4D",
   blue: "#7FA6FF",
+  violet: "#C9A6FF",
   white: "#FFFFFF",
   black: "#000000",
 } as const;

@@ -2,7 +2,7 @@ import { MaterialCommunityIcons } from "@expo/vector-icons";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, View } from "react-native";
+import { Alert, Pressable, Share, StyleSheet, View } from "react-native";
 
 import type { ActivityLevel, EquipmentKey, Experience, Goal, Sex, UnitSystem } from "@shared/domain";
 
@@ -57,6 +57,34 @@ export default function ProfileScreen() {
   const [equipment, setEquipment] = useState<EquipmentKey[]>(profile?.equipment ?? ["barbell", "dumbbell", "bodyweight"]);
   const [injuries, setInjuries] = useState<string[]>(profile?.injuries ?? []);
   const [units, setUnits] = useState<UnitSystem>(profile?.unitSystem ?? "metric");
+
+  const exportData = async () => {
+    const state = useAppStore.getState();
+    const payload = {
+      app: "Forge AI Gym",
+      version: Constants.expoConfig?.version ?? "1.1.0",
+      exportedAt: new Date().toISOString(),
+      profile: state.profile,
+      sessions: state.sessions,
+      plans: state.plans,
+      activePlanId: state.activePlanId,
+      foods: state.foods,
+      rankHistory: state.rankHistory,
+      weightLog: state.weightLog,
+      dailyLogs: state.dailyLogs,
+      routines: state.routines,
+      measurements: state.measurements,
+      rehab: state.rehab,
+    };
+    try {
+      await Share.share({
+        title: "Forge backup",
+        message: JSON.stringify(payload, null, 2),
+      });
+    } catch {
+      Alert.alert("Export failed", "The share sheet could not open. Try again from the Android share menu.");
+    }
+  };
 
   if (!profile) return null;
   const tier = tierColors[strength.tier] ?? tierColors.ember;
@@ -233,6 +261,8 @@ export default function ProfileScreen() {
         {[
           { icon: "camera-outline", label: "Scan a meal", route: "/scan" },
           { icon: "chart-timeline-variant", label: "Progress and bodyweight", route: "/progress" },
+          { icon: "history", label: "Workout history", route: "/history" },
+          { icon: "tools", label: "Plate, 1RM and warm-up tools", route: "/tools" },
           { icon: "trophy-outline", label: "Rank and lift standards", route: "/(tabs)/rank" },
           { icon: "bandage", label: "Rehab protocols", route: "/rehab" },
           { icon: "dumbbell", label: "Exercise library", route: "/library" },
@@ -267,8 +297,11 @@ export default function ProfileScreen() {
       <SectionHeader title="Data" eyebrow="On this device" />
       <Card style={{ gap: 10 }}>
         <AppText variant="caption">
-          Everything is stored locally. Loading the sample history replaces your sessions, meals, plans and rating snapshots with a six-week demo.
+          Everything is stored locally: sessions, meals, water, supplements, routines and measurements. Export a JSON
+          backup before changing phones. Loading the sample history replaces your sessions, meals, plans and rating
+          snapshots with a six-week demo.
         </AppText>
+        <Button label="Export JSON backup" variant="secondary" onPress={exportData} />
         <Button label="Load sample history" variant="secondary" onPress={() => seedDemo()} />
         <Button
           label="Reset app"
@@ -291,7 +324,7 @@ export default function ProfileScreen() {
 
       <SectionHeader title="About" eyebrow="Build" />
       <Card style={{ gap: 10 }}>
-        <Row label="Version" value={Constants.expoConfig?.version ?? "1.0.0"} />
+        <Row label="Version" value={Constants.expoConfig?.version ?? "1.1.0"} />
         <Divider />
         <Row label="Platform" value="Android" />
         <Divider />

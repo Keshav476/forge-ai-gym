@@ -1,130 +1,221 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
+import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import type { MuscleKey } from "@shared/domain";
+import type { MuscleKey, PlanDay } from "@shared/domain";
 
 import { AppHeader } from "@/components/app-header";
+import { DateStrip } from "@/components/date-strip";
+import { GlanceTile } from "@/components/glance-tile";
+import { WellnessCard } from "@/components/wellness-card";
 import { AppText } from "@/components/ui/text";
-import { Button, Card, Divider } from "@/components/ui/primitives";
-import { ProgressRing } from "@/components/ui/ring";
+import { Badge, Button, Card, Divider } from "@/components/ui/primitives";
 import { Screen, SectionHeader } from "@/components/ui/screen";
 import { palette, radius, tierColors } from "@/lib/design/tokens";
 import { fatigueSummaryLine } from "@/lib/domain/fatigue";
 import { MUSCLES } from "@/lib/domain/muscles";
-import { remaining, todayKey } from "@/lib/domain/nutrition";
-import { nextPlanDay, useActivePlan, useAppStore } from "@/lib/store/useAppStore";
-import { useDayTotals, useFatigue, useStrength, useTargets, useWeeklyMuscleSets } from "@/lib/store/selectors";
-import { formatRelative, formatShortDate, sessionSets, sessionVolume } from "@/lib/utils/format";
+import { todayKey } from "@/lib/domain/nutrition";
+import { parseDateKey, planDayForDate, weekSchedule } from "@/lib/domain/schedule";
+import { waterGoalMl } from "@/lib/domain/wellness";
+import { useActivePlan, useAppStore } from "@/lib/store/useAppStore";
+import {
+  useDailyLog,
+  useDayTotals,
+  useFatigue,
+  useStrength,
+  useTargets,
+  useWeeklyMuscleSets,
+} from "@/lib/store/selectors";
+import { formatRelative, sessionSets, sessionVolume } from "@/lib/utils/format";
 
 export default function TodayScreen() {
   const router = useRouter();
   const profile = useAppStore((state) => state.profile);
   const sessions = useAppStore((state) => state.sessions);
+  const weightLog = useAppStore((state) => state.weightLog);
   const startSession = useAppStore((state) => state.startSession);
+  const addWater = useAppStore((state) => state.addWater);
+  const [selected, setSelected] = useState(todayKey());
   const plan = useActivePlan();
   const strength = useStrength();
-  const { readiness, fatigue } = useFatigue();
+  const { readiness } = useFatigue();
   const targets = useTargets();
-  const totals = useDayTotals(todayKey());
+  const totals = useDayTotals(selected);
+  const dailyLog = useDailyLog(selected);
   const weeklySets = useWeeklyMuscleSets(7);
-  const nextDay = nextPlanDay(plan, sessions);
 
-  const tier = tierColors[strength.tier] ?? tierColors.ember;
-  const nextTierScore = strength.lifts[0]?.nextScore ?? null;
+  const today = todayKey();
+  const selectedDate = parseDateKey(selected);
+  const isToday = selected === today;
+  const week = weekSchedule(plan, sessions, selectedDate);
+  const item = week.find((entry) => entry.dateKey === selected) ?? null;
+  const day = item?.day ?? null;
+  const session = item?.session ?? null;
+  const nextTraining = (() => {
+    if (!plan) return null;
+    for (let offset = 1; offset <= 14; offset += 1) {
+      const date = new Date(selectedDate);
+      date.setDate(date.getDate() + offset);
+      const scheduled = planDayForDate(plan, date);
+      if (scheduled) {
+        return {
+          day: scheduled,
+          weekday: date.toLocaleDateString("en-GB", { weekday: "short" }),
+        };
+      }
+    }
+    return null;
+  })();
   const lastSession = [...sessions].sort((a, b) => (b.finishedAt ?? 0) - (a.finishedAt ?? 0))[0];
+  const tier = tierColors[strength.tier] ?? tierColors.ember;
   const proteinLeft = targets ? Math.max(0, Math.round(targets.protein - totals.protein)) : 0;
   const topMuscles = readiness.top.slice(0, 3);
   const totalWeekSets = Object.values(weeklySets).reduce((sum, value) => sum + value, 0);
+  const waterGoal = waterGoalMl(profile?.weightKg ?? 75);
+  const firstName = profile?.name?.trim().split(/\s+/)[0] || "athlete";
+
+  const weights = [...weightLog]
+    .filter((entry) => Date.now() - entry.at <= 14 * 86400000)
+    .sort((a, b) => a.at - b.at);
+  const weightDelta = weights.length > 1 ? weights[weights.length - 1].kg - weights[0].kg : null;
+
+  const selectedLabel = isToday
+    ? "Today"
+    : selectedDate.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" });
+  const greeting = (() => {
+    const hour = new Date().getHours();
+    if (!isToday) return `Reviewing ${selectedDate.toLocaleDateString("en-GB", { weekday: "long" })}.`;
+    if (hour < 12) return `Good morning, ${firstName}.`;
+    if (hour < 18) return `Good afternoon, ${firstName}.`;
+    return `Good evening, ${firstName}.`;
+  })();
 
   const briefing = (() => {
     if (!profile) return "";
-    if (sessions.length === 0) return "No history yet. Generate a plan, log your first session, and the rank engine starts measuring.";
-    const parts = [fatigueSummaryLine(readiness)];
-    if (nextDay) parts.push(`${nextDay.label} is queued.`);
-    if (nextTierScore && strength.lifts[0]) {
-      const gap = Math.max(0, nextTierScore - strength.lifts[0].score);
-      parts.push(`${gap} rating points to the next tier on ${strength.lifts[0].exerciseName.toLowerCase()}.`);
-    }
-    if (proteinLeft > 0) parts.push(`${proteinLeft} g protein left today.`);
+    const parts: string[] = [];
+    if (!isToday) parts.push(`Showing your ${selectedLabel.toLowerCase()} diary.`);
+    parts.push(fatigueSummaryLine(readiness));
+    if (nextTraining?.day) parts.push(`Next up: ${nextTraining.day.label} on ${nextTraining.weekday}.`);
+    if (proteinLeft > 0) parts.push(`${proteinLeft} g protein left.`);
+    if (totalWeekSets > 0) parts.push(`${Math.round(totalWeekSets)} working sets in the last 7 days.`);
     return parts.join(" ");
   })();
 
-  const start = () => {
-    if (!nextDay) {
-      router.push("/plan/generate");
-      return;
-    }
+  const start = (targetDay: PlanDay) => {
     startSession({
       planId: plan?.id ?? null,
-      dayId: nextDay.id,
-      title: nextDay.label,
-      focus: nextDay.focus,
-      exercises: nextDay.exercises.map((exercise) => ({ exerciseId: exercise.exerciseId })),
+      dayId: targetDay.id,
+      title: targetDay.label,
+      focus: targetDay.focus,
+      exercises: targetDay.exercises.map((exercise) => ({ exerciseId: exercise.exerciseId })),
     });
     router.push("/session/active");
   };
+
+  const openPlan = () => {
+    if (plan) router.push(`/plan/${plan.id}`);
+    else router.push("/plan/generate");
+  };
+
+  const statusLabel = session ? "Complete" : isToday && day ? "Scheduled" : day ? item?.status ?? "" : "Rest";
+  const statusColor = session ? palette.mint : isToday && day ? palette.ember : palette.textMuted;
 
   return (
     <Screen glow>
       <AppHeader />
 
-      <View style={styles.heroRow}>
-        <ProgressRing progress={readiness.score / 100} size={148} stroke={10} colors={[palette.ember, palette.amber]}>
-          <AppText variant="metric" style={{ fontSize: 42 }}>
-            {readiness.score}
-          </AppText>
-          <AppText variant="label">Readiness</AppText>
-        </ProgressRing>
-        <View style={{ flex: 1, gap: 8 }}>
-          <AppText variant="label" color={palette.textMuted}>
-            {formatShortDate()}
-          </AppText>
-          <AppText variant="h1" style={{ fontSize: 30 }}>
-            {readiness.label === "Primed" ? "Green light." : readiness.label === "Ready" ? "Ready to work." : readiness.label === "Moderate" ? "Steady day." : "Manage the load."}
-          </AppText>
-          <View style={styles.statRow}>
-            <MiniStat label="Systemic" value={`${readiness.systemic}%`} />
-            <MiniStat label="Sets / 7d" value={`${Math.round(totalWeekSets)}`} />
-            <MiniStat label="Streak" value={`${new Set(sessions.map((s) => new Date(s.startedAt).toDateString())).size}`} />
-          </View>
-        </View>
-      </View>
+      <DateStrip selected={selected} onSelect={setSelected} />
 
-      {nextDay ? (
-        <Pressable onPress={() => router.push(`/plan/${plan?.id}`)}>
-          <View style={styles.nextCard}>
-            <LinearGradient
-              colors={["rgba(255,90,31,0.16)", "rgba(255,90,31,0.02)"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={StyleSheet.absoluteFill}
-            />
-            <View style={{ flex: 1, gap: 6 }}>
-              <AppText variant="label" color={palette.ember}>
-                Next session · {plan?.name}
-              </AppText>
-              <AppText variant="h2">{nextDay.label}</AppText>
-              <AppText variant="body" numberOfLines={2}>
-                {nextDay.focus} · {nextDay.exercises.length} movements · ~{nextDay.estimatedMinutes} min
-              </AppText>
-            </View>
-            <Button label="Start" onPress={start} />
+      <View style={styles.greeting}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <AppText variant="label" color={palette.ember}>
+            {selectedLabel}
+          </AppText>
+          <AppText variant="h1" style={{ fontSize: 32 }}>
+            {greeting}
+          </AppText>
+        </View>
+        <Pressable onPress={() => router.push("/(tabs)/body")} style={styles.readinessChip}>
+          <View style={[styles.readinessDot, { backgroundColor: readiness.score >= 70 ? palette.mint : readiness.score >= 45 ? palette.amber : palette.red }]} />
+          <View>
+            <AppText variant="metricSmall" style={{ fontSize: 16 }}>
+              {readiness.score}
+            </AppText>
+            <AppText variant="label" style={{ fontSize: 7.5 }}>
+              {readiness.label}
+            </AppText>
           </View>
         </Pressable>
-      ) : (
-        <Card accent style={{ gap: 12 }}>
-          <AppText variant="label" color={palette.ember}>
-            No active plan
-          </AppText>
-          <AppText variant="h2">Build your first block</AppText>
-          <AppText variant="body">
-            Six weeks of structured training, generated from your profile and the 897-movement library.
-          </AppText>
-          <Button label="Generate a plan" onPress={() => router.push("/plan/generate")} />
-        </Card>
-      )}
+      </View>
+
+      <SectionHeader
+        title="At a glance"
+        eyebrow="Daily snapshot"
+        action="Fuel log"
+        onAction={() => router.push("/(tabs)/nutrition")}
+      />
+      <View style={styles.grid}>
+        <GlanceTile
+          label="Calories"
+          value={`${Math.round(totals.kcal).toLocaleString()}`}
+          target={targets ? `of ${targets.kcal.toLocaleString()} kcal` : "Set up targets"}
+          color={palette.ember}
+          icon="fire"
+          progress={targets ? totals.kcal / targets.kcal : 0}
+          onPress={() => router.push("/(tabs)/nutrition")}
+        />
+        <GlanceTile
+          label="Protein"
+          value={`${Math.round(totals.protein)} g`}
+          target={targets ? `of ${Math.round(targets.protein)} g` : "Set up targets"}
+          color={palette.mint}
+          icon="food-drumstick-outline"
+          progress={targets ? totals.protein / targets.protein : 0}
+          onPress={() => router.push("/(tabs)/nutrition")}
+        />
+        <GlanceTile
+          label="Water"
+          value={`${(dailyLog.waterMl / 1000).toFixed(1)} L`}
+          target={`of ${(waterGoal / 1000).toFixed(1)} L`}
+          color={palette.blue}
+          icon="water-outline"
+          progress={dailyLog.waterMl / waterGoal}
+          action="+250"
+          onPress={() => addWater(selected, 250)}
+        />
+        <GlanceTile
+          label="Carbs"
+          value={`${Math.round(totals.carbs)} g`}
+          target={targets ? `of ${Math.round(targets.carbs)} g` : "Set up targets"}
+          color={palette.amber}
+          icon="bread-slice-outline"
+          progress={targets ? totals.carbs / targets.carbs : 0}
+          onPress={() => router.push("/(tabs)/nutrition")}
+        />
+        <GlanceTile
+          label="Fat"
+          value={`${Math.round(totals.fat)} g`}
+          target={targets ? `of ${Math.round(targets.fat)} g` : "Set up targets"}
+          color={palette.red}
+          icon="oil"
+          progress={targets ? totals.fat / targets.fat : 0}
+          onPress={() => router.push("/(tabs)/nutrition")}
+        />
+        <GlanceTile
+          label="Weight"
+          value={profile ? `${profile.weightKg.toFixed(1)} kg` : "—"}
+          target={
+            weightDelta == null
+              ? "Tap to log"
+              : `${weightDelta > 0 ? "+" : ""}${weightDelta.toFixed(1)} kg · 14d`
+          }
+          color={palette.violet}
+          icon="scale-bathroom"
+          onPress={() => router.push("/(tabs)/body")}
+        />
+      </View>
 
       <View style={styles.briefing}>
         <MaterialCommunityIcons name="radar" size={16} color={palette.mint} />
@@ -133,36 +224,98 @@ export default function TodayScreen() {
         </AppText>
       </View>
 
-      <SectionHeader title="Fuel" eyebrow="Today" action="Open" onAction={() => router.push("/(tabs)/nutrition")} />
-      <Card style={{ gap: 14 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 18 }}>
-          <ProgressRing
-            progress={targets ? totals.kcal / targets.kcal : 0}
-            size={92}
-            stroke={8}
-            colors={[palette.ember, palette.amber]}
-          >
-            <AppText variant="metricSmall" style={{ fontSize: 18 }}>
-              {Math.round(totals.kcal)}
-            </AppText>
-            <AppText variant="label" style={{ fontSize: 8 }}>
-              kcal
-            </AppText>
-          </ProgressRing>
-          <View style={{ flex: 1, gap: 9 }}>
-            <MacroBar label="Protein" value={totals.protein} target={targets?.protein ?? 0} color={palette.ember} />
-            <MacroBar label="Carbs" value={totals.carbs} target={targets?.carbs ?? 0} color={palette.amber} />
-            <MacroBar label="Fat" value={totals.fat} target={targets?.fat ?? 0} color={palette.mint} />
+      <SectionHeader
+        title="Training"
+        eyebrow={selectedLabel}
+        action="Week plan"
+        onAction={() => router.push("/(tabs)/train")}
+      />
+      {plan ? (
+        <Card style={styles.trainingCard} padded={false}>
+          <LinearGradient
+            colors={["rgba(255,90,31,0.17)", "rgba(255,90,31,0.015)"]}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={{ padding: 16, gap: 12 }}>
+            <View style={styles.trainingHeader}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <AppText variant="label" color={palette.ember}>
+                  {day ? day.label : "Recovery day"}
+                </AppText>
+                <AppText variant="h2">
+                  {session ? "Session banked." : day ? day.focus : "Let the work settle."}
+                </AppText>
+              </View>
+              <Badge
+                label={statusLabel.toUpperCase()}
+                color={statusColor}
+                bg={`${statusColor}18`}
+              />
+            </View>
+
+            {day ? (
+              <AppText variant="body" numberOfLines={2}>
+                {day.exercises.length} movements · ~{day.estimatedMinutes} min
+                {session ? " · logged" : isToday ? " · ready when you are" : ""}
+              </AppText>
+            ) : (
+              <AppText variant="body">
+                {nextTraining?.day
+                  ? `Next session is ${nextTraining.day.label} on ${nextTraining.weekday}. Sleep, walk, hydrate.`
+                  : "No training scheduled in the next two weeks. Add a routine or generate a new block."}
+              </AppText>
+            )}
+
+            {session ? (
+              <View style={styles.sessionStats}>
+                <MiniStat label="Volume" value={`${Math.round(sessionVolume(session)).toLocaleString()} kg`} />
+                <MiniStat label="Working sets" value={`${sessionSets(session)}`} />
+                <MiniStat label="Moves" value={`${session.entries.length}`} />
+              </View>
+            ) : null}
+
+            <View style={styles.actionRow}>
+              {day && isToday && !session ? (
+                <Button label="Start session" onPress={() => start(day)} style={{ flex: 1 }} />
+              ) : session ? (
+                <Button
+                  label="View session"
+                  variant="secondary"
+                  onPress={() => router.push(`/history/${session.id}`)}
+                  style={{ flex: 1 }}
+                />
+              ) : null}
+              <Button
+                label={plan ? "Open plan" : "Build plan"}
+                variant={day && isToday && !session ? "secondary" : "primary"}
+                onPress={openPlan}
+                style={{ flex: 1 }}
+              />
+            </View>
           </View>
-        </View>
-        <Divider />
-        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <AppText variant="caption">
-            {targets ? `${Math.max(0, targets.kcal - Math.round(totals.kcal))} kcal left` : "Set a profile"}
+        </Card>
+      ) : (
+        <Card accent style={{ gap: 12 }}>
+          <AppText variant="label" color={palette.ember}>
+            No active plan
           </AppText>
-          <AppText variant="caption">{targets ? `${proteinLeft} g protein left` : ""}</AppText>
-        </View>
-      </Card>
+          <AppText variant="h2">Build your first block</AppText>
+          <AppText variant="body">
+            Six weeks of structured training, generated from your profile and the movement library.
+          </AppText>
+          <Button label="Generate a plan" onPress={() => router.push("/plan/generate")} />
+        </Card>
+      )}
+
+      <SectionHeader
+        title="Daily protocol"
+        eyebrow="Hydration, caffeine, supplements"
+        action="Fuel"
+        onAction={() => router.push("/(tabs)/nutrition")}
+      />
+      <WellnessCard date={selected} />
 
       <SectionHeader
         title="Recovery"
@@ -182,7 +335,15 @@ export default function TodayScreen() {
               </AppText>
             </View>
             <View style={styles.track}>
-              <View style={[styles.fill, { width: `${Math.max(3, muscle.fatigue)}%`, backgroundColor: muscle.fatigue > 70 ? palette.red : muscle.fatigue > 45 ? palette.amber : palette.mint }]} />
+              <View
+                style={[
+                  styles.fill,
+                  {
+                    width: `${Math.max(3, muscle.fatigue)}%`,
+                    backgroundColor: muscle.fatigue > 70 ? palette.red : muscle.fatigue > 45 ? palette.amber : palette.mint,
+                  },
+                ]}
+              />
             </View>
           </View>
         ))}
@@ -198,7 +359,12 @@ export default function TodayScreen() {
         </View>
       </Card>
 
-      <SectionHeader title="Rank" eyebrow={`${strength.lifts.length} lifts scored`} action="Details" onAction={() => router.push("/(tabs)/rank")} />
+      <SectionHeader
+        title="Rank"
+        eyebrow={`${strength.lifts.length} lifts scored`}
+        action="Details"
+        onAction={() => router.push("/(tabs)/rank")}
+      />
       <Card style={{ flexDirection: "row", alignItems: "center", gap: 16 }}>
         <View style={[styles.tierPlate, { borderColor: tier.base, backgroundColor: tier.dim }]}>
           <AppText style={{ fontFamily: "BarlowCondensed_700Bold", fontSize: 30, color: tier.text }}>
@@ -224,20 +390,31 @@ export default function TodayScreen() {
 
       {lastSession ? (
         <>
-          <SectionHeader title="Last session" eyebrow={formatRelative(lastSession.finishedAt)} />
-          <Card style={{ gap: 10 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <AppText variant="h3">{lastSession.title}</AppText>
-              <AppText variant="label">{lastSession.focus}</AppText>
-            </View>
-            <View style={{ flexDirection: "row", gap: 18 }}>
-              <MiniStat label="Volume" value={`${Math.round(sessionVolume(lastSession)).toLocaleString()} kg`} />
-              <MiniStat label="Working sets" value={`${sessionSets(lastSession)}`} />
-              <MiniStat label="Movements" value={`${lastSession.entries.length}`} />
-            </View>
-          </Card>
+          <SectionHeader title="Last session" eyebrow={formatRelative(lastSession.finishedAt)} action="History" onAction={() => router.push("/progress")} />
+          <Pressable onPress={() => router.push(`/history/${lastSession.id}`)}>
+            <Card style={{ gap: 10 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+                <AppText variant="h3" style={{ flex: 1 }}>
+                  {lastSession.title}
+                </AppText>
+                <AppText variant="label">{lastSession.focus}</AppText>
+              </View>
+              <View style={{ flexDirection: "row", gap: 18 }}>
+                <MiniStat label="Volume" value={`${Math.round(sessionVolume(lastSession)).toLocaleString()} kg`} />
+                <MiniStat label="Working sets" value={`${sessionSets(lastSession)}`} />
+                <MiniStat label="Movements" value={`${lastSession.entries.length}`} />
+              </View>
+            </Card>
+          </Pressable>
         </>
       ) : null}
+
+      <SectionHeader title="Shortcuts" eyebrow="More in Forge" />
+      <View style={styles.quickRow}>
+        <QuickAction icon="tools" label="Lifting tools" onPress={() => router.push("/tools")} />
+        <QuickAction icon="chart-timeline-variant" label="Progress" onPress={() => router.push("/progress")} />
+        <QuickAction icon="medical-bag" label="Rehab" onPress={() => router.push("/rehab")} />
+      </View>
     </Screen>
   );
 }
@@ -255,39 +432,43 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function MacroBar({ label, value, target, color }: { label: string; value: number; target: number; color: string }) {
-  const ratio = target > 0 ? Math.min(1, value / target) : 0;
+function QuickAction({
+  icon,
+  label,
+  onPress,
+}: {
+  icon: React.ComponentProps<typeof MaterialCommunityIcons>["name"];
+  label: string;
+  onPress: () => void;
+}) {
   return (
-    <View style={{ gap: 4 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-        <AppText variant="label" style={{ fontSize: 9 }}>
-          {label}
-        </AppText>
-        <AppText variant="label" color={palette.textDim} style={{ fontSize: 9 }}>
-          {Math.round(value)} / {Math.round(target)} g
-        </AppText>
-      </View>
-      <View style={styles.track}>
-        <View style={[styles.fill, { width: `${Math.max(2, ratio * 100)}%`, backgroundColor: color }]} />
-      </View>
-    </View>
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.quickAction, pressed && { opacity: 0.72 }]}
+    >
+      <MaterialCommunityIcons name={icon} size={19} color={palette.ember} />
+      <AppText variant="label" style={{ fontSize: 8.5 }} numberOfLines={1}>
+        {label}
+      </AppText>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  heroRow: { flexDirection: "row", alignItems: "center", gap: 18, paddingTop: 4 },
-  statRow: { flexDirection: "row", gap: 16, marginTop: 2 },
-  nextCard: {
+  greeting: { flexDirection: "row", alignItems: "center", gap: 12, paddingTop: 2 },
+  readinessChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
-    borderRadius: radius.lg,
+    gap: 8,
     borderWidth: 1,
-    borderColor: "rgba(255,90,31,0.35)",
+    borderColor: palette.hairline,
     backgroundColor: palette.surface,
-    padding: 16,
-    overflow: "hidden",
+    borderRadius: radius.md,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
   },
+  readinessDot: { width: 8, height: 8, borderRadius: 4 },
+  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   briefing: {
     flexDirection: "row",
     gap: 10,
@@ -299,6 +480,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 8,
   },
+  trainingCard: { borderColor: "rgba(255,90,31,0.32)" },
+  trainingHeader: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
+  sessionStats: { flexDirection: "row", gap: 18 },
+  actionRow: { flexDirection: "row", gap: 8 },
   track: { height: 5, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.07)", overflow: "hidden" },
   fill: { height: "100%", borderRadius: 3 },
   readyChip: {
@@ -317,5 +502,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 0,
+  },
+  quickRow: { flexDirection: "row", gap: 8 },
+  quickAction: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    paddingVertical: 14,
+    paddingHorizontal: 6,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: palette.hairline,
+    backgroundColor: palette.surface,
   },
 });

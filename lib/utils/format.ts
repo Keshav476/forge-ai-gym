@@ -49,12 +49,19 @@ export const formatShortDate = (date: Date = new Date()): string =>
 export const sessionVolume = (session: SessionLog): number =>
   session.entries.reduce(
     (total, entry) =>
-      total + entry.sets.reduce((sum, set) => sum + (set.bodyweight ? 0 : set.weightKg) * set.reps, 0),
+      total +
+      entry.sets.reduce(
+        (sum, set) => sum + (set.type === "warmup" || set.bodyweight ? 0 : set.weightKg) * set.reps,
+        0,
+      ),
     0,
   );
 
 export const sessionSets = (session: SessionLog): number =>
-  session.entries.reduce((total, entry) => total + entry.sets.length, 0);
+  session.entries.reduce(
+    (total, entry) => total + entry.sets.filter((set) => set.type !== "warmup").length,
+    0,
+  );
 
 export const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
